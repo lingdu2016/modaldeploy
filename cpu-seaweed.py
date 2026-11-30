@@ -52,7 +52,7 @@ BINARY_TAG = "latest"
 # 已实测：通过 Filer 上传的文件不会被加密，所以 filer 模式只看、不要上传。
 # 用完请改回 "s3" 并重新部署。
 # EXPOSE = "s3"
- EXPOSE = "filer"
+EXPOSE = "filer"
 # EXPOSE = "master"
 
 # 选 filer / master 前，必须手动改成 True，防止误把无登录页面部署到公网,不用就False
