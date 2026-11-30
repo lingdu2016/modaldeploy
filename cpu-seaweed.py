@@ -51,12 +51,12 @@ BINARY_TAG = "latest"
 # filer / master 没有登录，知道地址的人都能访问。
 # 已实测：通过 Filer 上传的文件不会被加密，所以 filer 模式只看、不要上传。
 # 用完请改回 "s3" 并重新部署。
-# EXPOSE = "s3"
-EXPOSE = "filer"
+EXPOSE = "s3"
+# EXPOSE = "filer"
 # EXPOSE = "master"
 
-# 选 filer / master 前，必须手动改成 True，防止误把无登录页面部署到公网,不用就False
-ALLOW_UNAUTHENTICATED_UI = True
+# 选 filer / master 前，必须手动改成 True，防止误把无登录页面部署到公网,选S3用就False
+ALLOW_UNAUTHENTICATED_UI = False
 
 # SeaweedFS 各组件的默认端口
 S3_PORT = 8333
