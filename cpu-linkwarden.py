@@ -107,8 +107,8 @@ MEILI_SNAPSHOT_INTERVAL_SECONDS = 3600
 VOLUME_COMMIT_INTERVAL_SECONDS = 30
 
 # ---------- 资源和休眠（估计值，请对照 Modal 面板调整） ----------
-CPU = 1.0
-MEMORY_MB = 1536
+CPU = 0.3
+MEMORY_MB = 1200
 
 MAX_CONTAINERS = 1           # 内嵌数据库，必须单实例
 MAX_CONCURRENT_INPUTS = 32
