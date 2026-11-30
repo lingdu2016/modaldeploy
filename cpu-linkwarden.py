@@ -1,3 +1,4 @@
+# Linkwarden on Modal 单容器部署脚本，内嵌 PostgreSQL（可选 Meilisearch）并定期备份到 Modal Volume
 import glob
 import json
 import os
@@ -35,8 +36,8 @@ import modal
 # 【我没能核实、需要你部署后确认的事项】
 #   A) 官方镜像是否基于 Debian（我要用 apt 安装 Postgres），应用目录是否在 /data。
 #      官方 Dockerfile 我没能抓取到，/data 是从旧版日志推断的。
-#   B) 迁移命令和启动命令（MIGRATE_CMD / START_CMD）是按旧版用法写的默认值，请用文件末尾的
-#      docker inspect 命令确认。
+#   B) 迁移命令和启动命令（MIGRATE_CMD / START_CMD）已根据日志里的 package.json 调整为
+#      ["yarn", "prisma:deploy"] 与 ["yarn", "concurrently:start"]，部署后请结合实际运行情况确认。
 #   C) 官方镜像在 Modal 构建时可能和 SeaweedFS 那次一样在 skopeo 步骤失败，原因当时没查清。
 #   D) Chromium（截图/PDF）在 Modal 的沙箱里能否运行，我没验证。
 #   E) CPU / 内存是估计值。官方文档说空闲约 350MB，保存页面时会明显更高，要按峰值估算。
@@ -51,11 +52,11 @@ VOLUME_NAME = "linkwarden-data"
 LINKWARDEN_IMAGE = "ghcr.io/linkwarden/linkwarden:latest"
 
 # Linkwarden 应用目录和命令（见 B 项）。
-# 如果 docker inspect 显示 Cmd 是类似 sh -c "迁移 && 启动" 的一整条命令，
-# 就把 MIGRATE_CMD 设为 None，并把 START_CMD 改成那一整条命令。
+# 已按 package.json scripts 改用 prisma:deploy 与 concurrently:start。
+# 如果不需要后台 worker 或报错，可改为 ["yarn", "web:start"]。
 APP_DIR = "/data"
-MIGRATE_CMD = ["yarn", "prisma", "migrate", "deploy"]
-START_CMD = ["yarn", "start"]
+MIGRATE_CMD = ["yarn", "prisma:deploy"]
+START_CMD = ["yarn", "concurrently:start"]
 
 # ---------- 可选功能 ----------
 # Meilisearch（全文搜索）。官方文档说它是可选的：不启用时，搜索退回到 Postgres，
@@ -528,9 +529,11 @@ class Linkwarden:
         for name, value in APP_ENV_DEFAULTS.items():
             env.setdefault(name, value)      # Secret 里设置同名变量可覆盖
 
-        env["DATABASE_URL"] = (
+        db_url = (
             f"postgresql://postgres:{quote(self.pg_password, safe='')}@127.0.0.1:{PG_PORT}/postgres"
         )
+        env["DATABASE_URL"] = db_url
+        os.environ["DATABASE_URL"] = db_url
         env["HOSTNAME"] = "0.0.0.0"          # 避免 Next.js 只绑定到容器主机名
 
         if ENABLE_MEILI:
@@ -661,7 +664,7 @@ class Linkwarden:
 #
 # 使用注意：
 #   - 异常退出（内存不足、重新部署、平台迁移）最多丢最近 PG_DUMP_INTERVAL_SECONDS 秒内的改动。
-#   - 内嵌数据库方案适合个人使用。需要更强保证的话，建议改用外部托管的 Postgres
+#   - 内嵌数据库方案适合个人使用。需要更强保证的话，建议改用外部托管 Postgres
 #     （把 DATABASE_URL 指向它，并删掉本脚本里的 Postgres 部分）。
 #   - Volume 里的备份和归档文件目前都不是加密的，这和 SeaweedFS 的 SSE 方案是两回事。
 # =============================================================================
