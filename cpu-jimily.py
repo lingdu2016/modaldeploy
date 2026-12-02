@@ -1,5 +1,4 @@
-# 修复 Jimily 在 Modal 中启动入口识别：优先使用 /app/server/index.mjs 启动 Nitro/Nuxt 服务端
-import json
+# 在代码中直接指定 NUXT_ENV 为 production，固定 /app/server/index.mjs 启动 Jimily 并清理子进程
 import os
 import socket
 import subprocess
@@ -18,23 +17,26 @@ IMAGE = "dingdangdog/jimily:5.1.6"
 WEB_PORT = 9090
 DATA_DIR = "/app/data"
 WORK_DIR = "/app"
+SERVER_ENTRY = "/app/server/index.mjs"
 
 # ---------- Modal 资源配置 ----------
 MAX_CONTAINERS = 1
 MAX_CONCURRENT_INPUTS = 8
 
 CPU = 0.25          # Jimily 比 Slash 稍重一点，建议至少 0.25
-MEMORY_MB = 512     # 建议 512MB 起步
+MEMORY_MB = 128     # 建议 512MB 起步
 
 TIMEOUT_SECONDS = 3600
 SCALEDOWN_WINDOW_SECONDS = 100
 WEB_STARTUP_TIMEOUT_SECONDS = 120
 
 # ---------- Jimily 配置 ----------
-# 这些会从 Secret 里读取，这里只是注释说明
+# 非敏感环境变量直接在代码中指定生产环境
+NUXT_ENV = "production"
+
+# 这些敏感变量从 jimily-secret 里读取：
 # DATABASE_URL
 # NUXT_AUTH_SECRET
-# NUXT_ENV
 
 TIMEZONE = "Asia/Shanghai"
 
@@ -59,7 +61,6 @@ image = modal.Image.from_registry(
     ],
 )
 
-# 关键修复：
 # 覆盖镜像原来的 ENTRYPOINT，避免 Modal 传参导致入口脚本错误接收参数
 image = image.entrypoint([
     "/bin/sh",
@@ -77,46 +78,35 @@ app = modal.App(
 # ====================================================
 
 
-def resolve_startup_command(work_dir: str, port: int) -> list[str]:
-    """根据 /app 目录实际结构（data、nitro.json、prisma、public、server）解析启动命令。"""
-    entrypoint_path = os.path.join(work_dir, "entrypoint.sh")
-    if os.path.isfile(entrypoint_path):
-        return [entrypoint_path]
+def wait_for_port(host: str, port: int, timeout_seconds: int, process: subprocess.Popen) -> None:
+    """等待服务端口就绪；若子进程提前退出则立即抛出异常。"""
+    start_time = time.monotonic()
 
-    # 当前容器 /app 下直接包含 server 目录，优先检查 /app/server/index.mjs
-    server_entry = os.path.join(work_dir, "server", "index.mjs")
-    if os.path.isfile(server_entry):
-        return ["node", server_entry]
+    while time.monotonic() - start_time < timeout_seconds:
+        exit_code = process.poll()
+        if exit_code is not None:
+            raise RuntimeError(f"Jimily 启动失败，退出代码：{exit_code}")
 
-    # 兼容部分打包目录把输出放在 .output/server/index.mjs
-    nuxt_output_entry = os.path.join(work_dir, ".output", "server", "index.mjs")
-    if os.path.isfile(nuxt_output_entry):
-        return ["node", nuxt_output_entry]
-
-    # 兼容存在 package.json 且定义了 start 脚本的情况
-    pkg_path = os.path.join(work_dir, "package.json")
-    if os.path.isfile(pkg_path):
         try:
-            with open(pkg_path, "r", encoding="utf-8") as f:
-                pkg = json.load(f)
-            scripts = pkg.get("scripts") or {}
-            if "start" in scripts:
-                return ["npm", "run", "start", "--", "--port", str(port)]
-        except Exception as exc:
-            print(f"读取 package.json 失败：{exc}")
+            with socket.create_connection((host, port), timeout=1):
+                print(f"Jimily 已成功启动，监听端口：{port}")
+                return
+        except OSError:
+            time.sleep(0.5)
 
-    # 兜底打印 /app 及 /app/server 内容，便于进一步定位入口文件名
+    raise RuntimeError("Jimily 启动超时，请检查 Modal 容器日志")
+
+
+def stop_process(process: subprocess.Popen) -> None:
+    """安全终止子进程，避免退出时残留进程。"""
+    if process.poll() is not None:
+        return
+    process.terminate()
     try:
-        print(f"{work_dir} 目录条目：{sorted(os.listdir(work_dir))}")
-        server_dir = os.path.join(work_dir, "server")
-        if os.path.isdir(server_dir):
-            print(f"{server_dir} 目录条目：{sorted(os.listdir(server_dir))}")
-    except OSError as exc:
-        print(f"读取目录失败：{exc}")
-
-    raise FileNotFoundError(
-        f"未找到 {server_entry}，请根据上方打印的目录条目确认服务端入口文件名。"
-    )
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
 
 
 # ====================== 启动 Jimily 服务 ======================
@@ -131,7 +121,7 @@ def resolve_startup_command(work_dir: str, port: int) -> list[str]:
         DATA_DIR: vol
     },
     secrets=[
-        modal.Secret.from_name("jimily-secret")   # 变量名保持原样：DATABASE_URL / NUXT_AUTH_SECRET / NUXT_ENV
+        modal.Secret.from_name("jimily-secret")   # 包含：DATABASE_URL、NUXT_AUTH_SECRET
     ]
 )
 @modal.concurrent(
@@ -146,17 +136,19 @@ def ui():
     # ---------- 准备数据目录 ----------
     os.makedirs(DATA_DIR, exist_ok=True)
 
+    if not os.path.isfile(SERVER_ENTRY):
+        raise FileNotFoundError(f"未找到服务端入口文件：{SERVER_ENTRY}")
+
     # ---------- 配置环境变量 ----------
     env = os.environ.copy()
     env["TZ"] = TIMEZONE
+    env["NUXT_ENV"] = NUXT_ENV
     env.setdefault("HOST", "0.0.0.0")
     env.setdefault("NITRO_HOST", "0.0.0.0")
     env.setdefault("PORT", str(WEB_PORT))
     env.setdefault("NITRO_PORT", str(WEB_PORT))
-    # DATABASE_URL、NUXT_AUTH_SECRET、NUXT_ENV 会自动从 Secret 注入到环境变量
 
-    # ---------- 启动 Jimily ----------
-    command = resolve_startup_command(WORK_DIR, WEB_PORT)
+    command = ["node", SERVER_ENTRY]
 
     print("正在启动 Jimily...")
     print(f"启动命令：{command}")
@@ -172,39 +164,12 @@ def ui():
         cwd=WORK_DIR,
         env=env
     )
-
     print(f"Jimily 进程 PID: {process.pid}")
 
-    # ---------- 等待服务端口启动 ----------
-    start_time = time.monotonic()
-
-    while time.monotonic() - start_time < WEB_STARTUP_TIMEOUT_SECONDS:
-
-        # 检查进程是否意外退出
-        exit_code = process.poll()
-
-        if exit_code is not None:
-            raise RuntimeError(
-                f"Jimily 启动失败，退出代码：{exit_code}"
-            )
-
-        # 检查服务端口是否开始监听
-        try:
-            with socket.create_connection(
-                ("127.0.0.1", WEB_PORT),
-                timeout=1
-            ):
-                print(
-                    f"Jimily 已成功启动，监听端口：{WEB_PORT}"
-                )
-                break
-
-        except OSError:
-            time.sleep(0.5)
-
-    else:
-        raise RuntimeError(
-            "Jimily 启动超时，请检查 Modal 容器日志"
-        )
+    try:
+        wait_for_port("127.0.0.1", WEB_PORT, WEB_STARTUP_TIMEOUT_SECONDS, process)
+    except Exception:
+        stop_process(process)
+        raise
 
 # ====================================================
