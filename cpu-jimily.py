@@ -28,7 +28,7 @@ MEMORY_MB = 128     # 建议 512MB 起步
 
 TIMEOUT_SECONDS = 3600
 SCALEDOWN_WINDOW_SECONDS = 100
-WEB_STARTUP_TIMEOUT_SECONDS = 120
+WEB_STARTUP_TIMEOUT_SECONDS = 150
 
 # ---------- Jimily 配置 ----------
 # 非敏感环境变量直接在代码中指定生产环境
