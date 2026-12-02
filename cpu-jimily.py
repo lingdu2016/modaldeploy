@@ -1,4 +1,4 @@
-# 修复 Jimily 在 Modal 中因缺少 /app/entrypoint.sh 导致的 FileNotFoundError，并自动探测实际启动入口
+# 修复 Jimily 在 Modal 中启动入口识别：优先使用 /app/server/index.mjs 启动 Nitro/Nuxt 服务端
 import json
 import os
 import socket
@@ -78,24 +78,22 @@ app = modal.App(
 
 
 def resolve_startup_command(work_dir: str, port: int) -> list[str]:
-    """解析 Jimily 实际启动命令；若无 /app/entrypoint.sh 则打印目录并回退到常见 Nuxt/Node 入口。"""
+    """根据 /app 目录实际结构（data、nitro.json、prisma、public、server）解析启动命令。"""
     entrypoint_path = os.path.join(work_dir, "entrypoint.sh")
     if os.path.isfile(entrypoint_path):
         return [entrypoint_path]
 
-    print(f"未找到 {entrypoint_path}，正在检查 {work_dir} 目录内容...")
-    try:
-        entries = sorted(os.listdir(work_dir))
-        print(f"{work_dir} 目录条目：{entries}")
-    except OSError as exc:
-        print(f"读取 {work_dir} 失败：{exc}")
+    # 当前容器 /app 下直接包含 server 目录，优先检查 /app/server/index.mjs
+    server_entry = os.path.join(work_dir, "server", "index.mjs")
+    if os.path.isfile(server_entry):
+        return ["node", server_entry]
 
-    # 常见 Nuxt 3 生产构建产物
-    nuxt_server = os.path.join(work_dir, ".output", "server", "index.mjs")
-    if os.path.isfile(nuxt_server):
-        return ["node", nuxt_server]
+    # 兼容部分打包目录把输出放在 .output/server/index.mjs
+    nuxt_output_entry = os.path.join(work_dir, ".output", "server", "index.mjs")
+    if os.path.isfile(nuxt_output_entry):
+        return ["node", nuxt_output_entry]
 
-    # 检查 package.json 中的 start 脚本
+    # 兼容存在 package.json 且定义了 start 脚本的情况
     pkg_path = os.path.join(work_dir, "package.json")
     if os.path.isfile(pkg_path):
         try:
@@ -103,13 +101,21 @@ def resolve_startup_command(work_dir: str, port: int) -> list[str]:
                 pkg = json.load(f)
             scripts = pkg.get("scripts") or {}
             if "start" in scripts:
-                print(f"检测到 package.json start 脚本：{scripts['start']}")
                 return ["npm", "run", "start", "--", "--port", str(port)]
         except Exception as exc:
             print(f"读取 package.json 失败：{exc}")
 
+    # 兜底打印 /app 及 /app/server 内容，便于进一步定位入口文件名
+    try:
+        print(f"{work_dir} 目录条目：{sorted(os.listdir(work_dir))}")
+        server_dir = os.path.join(work_dir, "server")
+        if os.path.isdir(server_dir):
+            print(f"{server_dir} 目录条目：{sorted(os.listdir(server_dir))}")
+    except OSError as exc:
+        print(f"读取目录失败：{exc}")
+
     raise FileNotFoundError(
-        f"未找到 {entrypoint_path}，且未匹配到 .output/server/index.mjs 或 package.json 的 start 脚本，请根据上方打印的 {work_dir} 目录内容调整启动命令。"
+        f"未找到 {server_entry}，请根据上方打印的目录条目确认服务端入口文件名。"
     )
 
 
