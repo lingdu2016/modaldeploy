@@ -61,7 +61,8 @@ jobs:
           # modal deploy cpu-rclone-manager.py 
           # modal deploy cpu-immich.py   ##相册
           # modal deploy cpu-seaweed.py  ##对象存储自动加密的
-          modal deploy cpu-linkwarden.py
+          # modal deploy cpu-linkwarden.py
+          modal deploy cpu-jimily.py
 
   
 
