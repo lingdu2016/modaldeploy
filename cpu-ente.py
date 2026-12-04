@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import modal
 
-# ====================== 配置区（所有可调参数都在这里） ======================
+# ====================== 配置区（所有可调参数都在这里） =====================
 APP_NAME = "ente"
 SECRET_NAME = "enre-secret"
 
