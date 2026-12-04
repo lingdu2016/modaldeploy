@@ -56,13 +56,14 @@ jobs:
           # modal deploy cpu-musicdl-soundtrack.py  ##歌曲下载
           # modal deploy cpu-chromium_modal.py      ##浏览器
           # modal deploy cpu-VScode.py   ##网页终端
-          modal deploy cpu-s2.py       ##对象存储
+          # modal deploy cpu-s2.py       ##对象存储
           # modal deploy cpu-webdav.py   ##webdav存储
           # modal deploy cpu-rclone-manager.py 
           # modal deploy cpu-immich.py   ##相册
           # modal deploy cpu-seaweed.py  ##对象存储自动加密的
           # modal deploy cpu-linkwarden.py
-          # modal deploy cpu-jimily.py
+          # modal deploy cpu-jimily.py  #记账
+          modal deploy cpu-ente.py    #照片加密
 
   
 
