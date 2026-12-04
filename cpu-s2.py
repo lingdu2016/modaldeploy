@@ -28,7 +28,7 @@ CONSOLE_PORT = 9001
 
 # ---------- 启动时自动创建的 bucket（逗号分隔） ----------
 # 已存在的不会重复创建；删除这里的名字不会删除已有的桶,只能用英文
-S2_BUCKETS = "assets,upload"
+S2_BUCKETS = "assets,upload,entephotos"
 
 # S2 数据目录（挂载 Volume）
 DATA_DIR = "/var/lib/s2"
