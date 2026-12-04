@@ -125,6 +125,11 @@ def apply_database_url(env):
     env["ENTE_DB_USER"] = user
     env["ENTE_DB_PASSWORD"] = password
     env["ENTE_DB_SSLMODE"] = sslmode
+# Neon 的 SNI 兼容：lib/pq 不发送 SNI，需要手动传实例 ID
+if host.endswith(".neon.tech"):
+    endpoint_id = host.split(".")[0].replace("-pooler", "")
+    env.setdefault("ENTE_DB_EXTRA", f"options=endpoint={endpoint_id}")
+    print(f"已为 Neon 添加实例参数：{endpoint_id}", flush=True)
 
 
 def format_endpoint(endpoint):
