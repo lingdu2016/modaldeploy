@@ -63,7 +63,8 @@ jobs:
           # modal deploy cpu-seaweed.py  ##对象存储自动加密的
           # modal deploy cpu-linkwarden.py
           # modal deploy cpu-jimily.py  #记账
-          modal deploy cpu-ente.py    #照片加密
+          # modal deploy cpu-ente.py    #照片加密
+          modal deploy cpu-ente-web.py  ##照片
 
   
 
