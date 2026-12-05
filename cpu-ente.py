@@ -28,8 +28,8 @@ TIMEOUT_SECONDS = 3600
 SCALEDOWN_WINDOW_SECONDS = 300
 WEB_STARTUP_TIMEOUT_SECONDS = 300   # 首次启动要跑数据库迁移，给足时间
 
-CPU = 0.5
-MEMORY_MB = 512
+CPU = 0.25
+MEMORY_MB = 150
 
 # ---------- 数据库（Neon） ----------
 # Neon 的连接池地址（主机名含 -pooler）可能影响迁移，True = 自动改成直连地址
