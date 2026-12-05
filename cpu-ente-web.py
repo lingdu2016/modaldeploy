@@ -24,7 +24,7 @@ SCALEDOWN_WINDOW_SECONDS = 300
 WEB_STARTUP_TIMEOUT_SECONDS = 120
 
 CPU = 0.25
-MEMORY_MB = 256
+MEMORY_MB = 128
 # ====================================================
 
 
